@@ -1,10 +1,23 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { sql } from '@/lib/db';
 import { createToken, setAuthCookie, isValidUUID } from '@/lib/auth';
+import { checkRateLimit } from '@/lib/rate-limit';
 
-export async function POST(req: Request) {
+function slugify(email: string): string {
+  return email.split('@')[0].toLowerCase().replace(/[^a-z0-9-]/g, '-');
+}
+
+export async function POST(req: NextRequest) {
   try {
+    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    const { allowed, retryAfterMs } = checkRateLimit(`register:${ip}`, 5, 60_000);
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'Too many registration attempts. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(retryAfterMs / 1000)) } }
+      );
+    }
     const { fullName, email, password } = await req.json();
 
     if (!fullName || !email || !password || password.length < 8) {
@@ -21,25 +34,43 @@ export async function POST(req: Request) {
 
     const passwordHash = await bcrypt.hash(password, 10);
 
-    const result = await sql`
+    const userRows = await sql`
       INSERT INTO users (name, email, password_hash)
       VALUES (${fullName}, ${email}, ${passwordHash})
       RETURNING id, email, name
     `;
+    const user = userRows[0];
 
-    const user = result[0];
-
-    // Explicitly convert and validate before embedding in the JWT
     const userId = String(user.id);
     if (!isValidUUID(userId)) {
       console.error('DB returned a non-UUID user id:', user.id);
       return NextResponse.json(
-        { error: 'Registration failed: unexpected user id format. Please run the UUID migration.' },
+        { error: 'Registration failed: unexpected user id format.' },
         { status: 500 }
       );
     }
 
-    const token = await createToken({ userId, email: String(user.email) });
+    // Create a default personal organization for this user
+    let slug = slugify(email);
+    const slugConflict = await sql`SELECT id FROM organizations WHERE slug = ${slug}`;
+    if (slugConflict.length > 0) {
+      slug = `${slug}-${userId.slice(0, 8)}`;
+    }
+
+    const orgRows = await sql`
+      INSERT INTO organizations (name, slug)
+      VALUES (${fullName}, ${slug})
+      RETURNING id
+    `;
+    const orgId = String(orgRows[0].id);
+
+    // Create owner membership
+    await sql`
+      INSERT INTO memberships (user_id, org_id, role)
+      VALUES (${userId}, ${orgId}, ${'owner'})
+    `;
+
+    const token = await createToken({ userId, email: String(user.email), orgId });
     setAuthCookie(token);
 
     return NextResponse.json({

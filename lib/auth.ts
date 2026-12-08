@@ -10,13 +10,13 @@ const JWT_SECRET = new TextEncoder().encode(
 );
 const COOKIE_NAME = 'auth-token';
 
-// Matches the standard 8-4-4-4-12 UUID format
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface JWTPayload {
   userId: string;
   email: string;
+  orgId: string;
 }
 
 export function isValidUUID(value: unknown): value is string {
@@ -34,13 +34,11 @@ export async function createToken(payload: JWTPayload): Promise<string> {
 export async function verifyToken(token: string): Promise<JWTPayload | null> {
   try {
     const { payload } = await jwtVerify(token, JWT_SECRET);
-    // Use String() for real runtime conversion, then validate UUID format.
-    // Tokens issued before the UUID migration may carry an integer userId (e.g. 1);
-    // those are rejected here so callers can force re-authentication.
     const userId = String(payload.userId ?? '');
     const email = String(payload.email ?? '');
-    if (!isValidUUID(userId) || !email) return null;
-    return { userId, email };
+    const orgId = String(payload.orgId ?? '');
+    if (!isValidUUID(userId) || !email || !isValidUUID(orgId)) return null;
+    return { userId, email, orgId };
   } catch {
     return null;
   }

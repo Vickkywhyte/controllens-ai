@@ -14,6 +14,7 @@ const UUID_REGEX =
 export interface JWTPayload {
   userId: string;
   email: string;
+  orgId: string;
 }
 
 export async function verifyToken(token: string): Promise<JWTPayload | null> {
@@ -21,8 +22,9 @@ export async function verifyToken(token: string): Promise<JWTPayload | null> {
     const { payload } = await jwtVerify(token, JWT_SECRET);
     const userId = String(payload.userId ?? '');
     const email = String(payload.email ?? '');
-    if (!UUID_REGEX.test(userId) || !email) return null;
-    return { userId, email };
+    const orgId = String(payload.orgId ?? '');
+    if (!UUID_REGEX.test(userId) || !email || !UUID_REGEX.test(orgId)) return null;
+    return { userId, email, orgId };
   } catch {
     return null;
   }

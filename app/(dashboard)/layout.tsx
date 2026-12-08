@@ -9,6 +9,8 @@ import {
   FileText,
   Briefcase,
   Microscope,
+  TrendingUp,
+  CheckSquare,
   LogOut,
   Menu,
   X,
@@ -19,6 +21,8 @@ const navItems = [
   { href: '/dashboard/policies', label: 'Policies', icon: FileText },
   { href: '/dashboard/cases', label: 'Cases', icon: Briefcase },
   { href: '/dashboard/analysis', label: 'Analysis', icon: Microscope },
+  { href: '/dashboard/insights', label: 'Insights', icon: TrendingUp },
+  { href: '/dashboard/remediation', label: 'Remediation', icon: CheckSquare },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {

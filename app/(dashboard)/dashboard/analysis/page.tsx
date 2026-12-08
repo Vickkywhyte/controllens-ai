@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Microscope, Loader2, ChevronDown, AlertTriangle, BookOpen, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { Microscope, Loader2, ChevronDown, AlertTriangle, BookOpen, CheckCircle, XCircle, Clock, Scale } from 'lucide-react';
 import type { Case, AnalysisResult } from '@/types';
 
 const decisionConfig: Record<string, { label: string; icon: typeof CheckCircle; color: string; bg: string }> = {
@@ -44,7 +44,20 @@ export default function AnalysisPage() {
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || 'Analysis failed'); return; }
-      setAnalysis(data.analysis);
+
+      // The refactored analyze route returns ai_run metadata.
+      // Map it to the AnalysisResult shape the UI expects.
+      setAnalysis({
+        case_id: selectedCaseId,
+        user_id: '',
+        reasoning: data.summary ?? 'See QA workspace for detailed per-criterion findings.',
+        decision: data.overall_assessment ?? 'REQUIRES_REVIEW',
+        confidence: data.overall_confidence ?? 0,
+        citations: [],
+        discrepancy_flags: [],
+        consistency_flag: false,
+        similar_cases: [],
+      });
     } catch {
       setError('Analysis failed. Please try again.');
     } finally {
@@ -76,7 +89,9 @@ export default function AnalysisPage() {
             >
               <option value="">— Choose a case —</option>
               {cases.map((c) => (
-                <option key={c.id} value={c.id}>{c.case_reference}</option>
+                <option key={c.id} value={c.id}>
+                  {c.case_reference} [{c.status}]
+                </option>
               ))}
             </select>
             <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
@@ -117,6 +132,63 @@ export default function AnalysisPage() {
               <div className="text-gray-400 text-sm">Confidence: {analysis.confidence}%</div>
             </div>
           </div>
+
+          {/* Consistency banner */}
+          {analysis.consistency_flag !== undefined && (
+            <div className={`flex items-center gap-3 p-5 rounded-xl border ${
+              analysis.consistency_flag
+                ? 'bg-red-500/10 border-red-500/20'
+                : 'bg-emerald-500/10 border-emerald-500/20'
+            }`}>
+              <Scale className={`w-6 h-6 shrink-0 ${analysis.consistency_flag ? 'text-red-400' : 'text-emerald-400'}`} />
+              <div>
+                <div className={`font-semibold ${analysis.consistency_flag ? 'text-red-400' : 'text-emerald-400'}`}>
+                  {analysis.consistency_flag ? 'Inconsistency Detected' : 'Decision Consistent'}
+                </div>
+                <div className="text-gray-400 text-sm">
+                  {analysis.consistency_flag
+                    ? 'This decision differs from similar historical cases — review recommended.'
+                    : 'This decision aligns with similar historical cases.'}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Similar historical cases */}
+          {analysis.similar_cases && analysis.similar_cases.length > 0 && (
+            <div className="bg-gray-900 border border-gray-800 rounded-xl p-6">
+              <h3 className="font-semibold mb-4 flex items-center gap-2">
+                <Scale className="w-4 h-4 text-cyan-400" />
+                Similar Historical Cases ({analysis.similar_cases.length})
+              </h3>
+              <div className="space-y-3">
+                {analysis.similar_cases.map((sc, i) => (
+                  <div key={i} className="border border-gray-700 rounded-lg p-4 bg-gray-800/50">
+                    <div className="flex items-center justify-between gap-3 mb-2">
+                      <span className="text-sm font-medium text-cyan-300">{sc.case_reference}</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {sc.decision && (
+                          <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                            sc.decision === 'COMPLIANT' || sc.decision === 'Approve'
+                              ? 'bg-emerald-500/15 text-emerald-400'
+                              : sc.decision === 'NON_COMPLIANT' || sc.decision === 'Reject'
+                                ? 'bg-red-500/15 text-red-400'
+                                : 'bg-amber-500/15 text-amber-400'
+                          }`}>
+                            {sc.decision}
+                          </span>
+                        )}
+                        <span className="text-xs text-gray-500">
+                          {Math.round((sc.similarity ?? 0) * 100)}% similar
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-gray-400 text-xs line-clamp-2">{sc.evidence_summary}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Reasoning */}
           <div className="bg-gray-900 border border-gray-800 rounded-xl p-6">

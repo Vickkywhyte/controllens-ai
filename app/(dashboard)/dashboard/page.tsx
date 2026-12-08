@@ -8,12 +8,10 @@ export default async function DashboardPage() {
   if (!user) redirect('/login');
 
   const [policyCount, caseCount, analyzedCount, flaggedCount] = await Promise.all([
-    sql`SELECT COUNT(*) as count FROM policies WHERE user_id = ${user.userId}`,
-    sql`SELECT COUNT(*) as count FROM cases WHERE user_id = ${user.userId}`,
-    // "analyzed" = a decision has been recorded on the case
-    sql`SELECT COUNT(*) as count FROM cases WHERE user_id = ${user.userId} AND decision IS NOT NULL`,
-    // Count cases that have a non-null decision as a proxy for AI runs
-    sql`SELECT COUNT(*) as count FROM analyses WHERE user_id = ${user.userId}`,
+    sql`SELECT COUNT(*) as count FROM policies WHERE org_id = ${user.orgId}`,
+    sql`SELECT COUNT(*) as count FROM cases WHERE org_id = ${user.orgId}`,
+    sql`SELECT COUNT(*) as count FROM cases WHERE org_id = ${user.orgId} AND status = 'COMPLETED'`,
+    sql`SELECT COUNT(*) as count FROM ai_runs WHERE org_id = ${user.orgId} AND status = 'COMPLETED'`,
   ]);
 
   const stats = [
